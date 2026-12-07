@@ -30,6 +30,17 @@ const DELIVERY_STEPS = [
   },
 ];
 
+// Delivery is arranged by phone, so an order without a waybill ends at "ready".
+const ARRANGED_DELIVERY_STEPS = [
+  DELIVERY_STEPS[0],
+  { ...DELIVERY_STEPS[1], description: 'Motoka is preparing your documents.' },
+  {
+    key: 'ready',
+    label: 'Documents ready',
+    description: 'Your documents are ready.',
+  },
+];
+
 const DOCS_ONLY_STEPS = [
   DELIVERY_STEPS[0],
   DELIVERY_STEPS[1],
@@ -95,6 +106,8 @@ export function mapCourierStage(tracking, shipment) {
 
 function orderWorkflowStatus(order, guestOrder) {
   if (guestOrder) {
+    const fulfillment = String(guestOrder.fulfillment_status || '').toLowerCase();
+    if (fulfillment === 'completed' || fulfillment === 'cancelled') return fulfillment;
     const paid = String(guestOrder.payment_status || '').toLowerCase() === 'payment_success';
     return paid ? 'processing' : null;
   }
@@ -112,7 +125,7 @@ export function buildDeliveryProgress({ order = null, guestOrder = null, shipmen
   let currentKey = 'paid';
   if (cancelledOrder) {
     currentKey = workflow === 'cancelled' && !shipment?.waybill_number ? 'paid' : (courier || 'processing');
-  } else if (!delivery) {
+  } else if (!delivery || !shipment?.waybill_number) {
     if (workflow === 'completed') currentKey = 'ready';
     else if (workflow === 'processing') currentKey = 'processing';
     else currentKey = 'paid';
@@ -120,13 +133,12 @@ export function buildDeliveryProgress({ order = null, guestOrder = null, shipmen
     currentKey = 'delivered';
   } else if (courier === 'in_transit') {
     currentKey = 'in_transit';
-  } else if (shipment?.waybill_number) {
+  } else {
     currentKey = 'booked';
-  } else if (workflow === 'processing' || workflow === 'completed') {
-    currentKey = 'processing';
   }
 
-  const catalog = delivery ? DELIVERY_STEPS : DOCS_ONLY_STEPS;
+  let catalog = DOCS_ONLY_STEPS;
+  if (delivery) catalog = shipment?.waybill_number ? DELIVERY_STEPS : ARRANGED_DELIVERY_STEPS;
   const currentIndex = Math.max(0, catalog.findIndex((step) => step.key === currentKey));
   const steps = catalog.map((step, index) => ({
     ...step,
@@ -255,7 +267,7 @@ export async function loadGuestOrder(orderId) {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from('guest_renewal_orders')
-    .select('id, payment_status, delivery_fee, delivery_details, receipt_token')
+    .select('id, payment_status, fulfillment_status, delivery_fee, delivery_details, receipt_token')
     .eq('id', orderId)
     .maybeSingle();
   if (error) throw error;

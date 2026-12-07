@@ -14,8 +14,7 @@ import crypto from 'crypto';
 import { getSupabaseAdmin } from '../../config/supabase.js';
 import { logError, logInfo, logDebug } from '../../utils/logger.js';
 import { getRenewalItems, validateRenewalItemsSelection } from '../payment/renewalItems.service.js';
-import { quoteFromDeliveryFields, DeliveryQuoteError } from '../courier/deliveryQuote.service.js';
-import { TerminalError } from '../courier/terminal.service.js';
+import { resolveDeliveryDetails, DeliveryQuoteError } from '../courier/deliveryQuote.service.js';
 import { generatePaymentReference, sanitizeAttribution } from '../../utils/paymentHelpers.js';
 import { GatewayFactory } from '../payment/gateway/gateway.factory.js';
 import { PAYMENT_GATEWAY } from '../../constants/payment.constants.js';
@@ -88,8 +87,8 @@ export async function initiateGuestRenewal({
   }
   const renewalAmount = validation.total; // in kobo
 
-  // ── 2. Resolve delivery state/LGA and delivery fee ─────────────────────────
-  let deliveryFee = 0;
+  // ── 2. Resolve delivery address (not charged) ──────────────────────────────
+  const deliveryFee = 0;
   let resolvedDelivery = null;
 
   if (wantsDelivery) {
@@ -99,26 +98,25 @@ export async function initiateGuestRenewal({
         { statusCode: 400 }
       );
     }
-    let quote;
+    let delivery;
     try {
-      quote = await quoteFromDeliveryFields(deliveryDetails, {
+      delivery = await resolveDeliveryDetails(deliveryDetails, {
         purpose: 'renewal',
         selectedItems,
       });
-    } catch (quoteError) {
-      if (quoteError instanceof DeliveryQuoteError || quoteError instanceof TerminalError) {
-        throw Object.assign(new Error(quoteError.message), { statusCode: quoteError.statusCode || 400 });
+    } catch (deliveryError) {
+      if (deliveryError instanceof DeliveryQuoteError) {
+        throw Object.assign(new Error(deliveryError.message), { statusCode: deliveryError.statusCode });
       }
-      throw quoteError;
+      throw deliveryError;
     }
-    deliveryFee = quote.fee_kobo;
     resolvedDelivery = {
-      address: quote.address,
-      state: quote.stateCode,
-      lga: quote.lgaName,
-      contact: quote.contact,
+      address: delivery.address,
+      state: delivery.stateCode,
+      lga: delivery.lgaName,
+      contact: delivery.contact,
       fee: deliveryFee,
-      estimated_weight_kg: quote.weight_kg,
+      estimated_weight_kg: delivery.weight_kg,
     };
   }
 
@@ -518,7 +516,7 @@ export async function markGuestOrderPaid(paymentReference, { verifyWithGateway }
 
   const { data: order, error } = await supabase
     .from('guest_renewal_orders')
-    .select('id, payment_status, guest_email, guest_name, guest_phone, plate_number, total_amount, delivery_fee, selected_items, receipt_token, expiry_date')
+    .select('id, payment_status, guest_email, guest_name, guest_phone, plate_number, total_amount, delivery_fee, delivery_details, selected_items, receipt_token, expiry_date')
     .eq('payment_reference', paymentReference)
     .maybeSingle();
 
@@ -651,7 +649,8 @@ export async function markGuestOrderPaid(paymentReference, { verifyWithGateway }
       documentNames,
       receiptUrl,
       accountCreated,
-      scheduledFor: guestScheduledFor
+      scheduledFor: guestScheduledFor,
+      wantsDelivery: Boolean(order.delivery_details?.address)
     });
   } catch (emailErr) {
     logError('[GuestRenewal] Failed to send confirmation email', { error: emailErr.message, orderId: order.id });
@@ -676,7 +675,7 @@ export async function markGuestOrderPaid(paymentReference, { verifyWithGateway }
       guestPhone: order.guest_phone,
       plateNumber: order.plate_number,
       totalAmountKobo: order.total_amount,
-      deliveryFeeKobo: order.delivery_fee,
+      delivery: order.delivery_details,
       documentNames: (order.selected_items || []).map(id => itemMap.get(id)?.name).filter(Boolean),
       reference: paymentReference,
     });
@@ -794,7 +793,7 @@ export async function resendGuestReceipt(email) {
 
   const { data: order } = await supabase
     .from('guest_renewal_orders')
-    .select('id, receipt_token, payment_reference, guest_name, total_amount, selected_items, plate_number')
+    .select('id, receipt_token, payment_reference, guest_name, total_amount, selected_items, plate_number, delivery_details')
     .eq('guest_email', email.toLowerCase())
     .eq('payment_status', 'payment_success')
     .order('updated_at', { ascending: false })
@@ -820,7 +819,8 @@ export async function resendGuestReceipt(email) {
       amount: order.total_amount,
       plateNumber: order.plate_number,
       documentNames,
-      receiptUrl
+      receiptUrl,
+      wantsDelivery: Boolean(order.delivery_details?.address)
     });
 
     logInfo('[GuestRenewal] Receipt resent', { orderId: order.id, email });

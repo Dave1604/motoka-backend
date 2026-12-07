@@ -10,7 +10,7 @@ import * as walletAdmin from '../controllers/wallet/walletAdmin.controller.js';
 import * as renewals from '../controllers/adminRenewals.controller.js';
 import * as plateVerification from '../controllers/admin/plateVerification.controller.js';
 import * as adminOrders from '../controllers/admin/orders.controller.js';
-import { adminCreateShipmentHandler, adminTrackShipmentHandler } from '../controllers/delivery.controller.js';
+import { adminTrackShipmentHandler } from '../controllers/delivery.controller.js';
 
 import { authenticateAdmin } from '../middleware/authenticateAdmin.js';
 import { handleDocumentUpload, handleAgentNinUpload, handleLadipoProductImageUpload } from '../middleware/fileUpload.js';
@@ -99,7 +99,6 @@ router.get('/activity/since', authenticateAdmin, admin.getActivitySince);
 // ── Order management (authenticateAdmin) ─────────────────────────────────────
 router.post('/orders', authenticateAdmin, adminOrders.adminCreateOrder);
 router.get('/orders', authenticateAdmin, admin.listOrders);
-router.post('/shipments', authenticateAdmin, adminCreateShipmentHandler);
 router.get('/orders/:orderNumber/shipment', authenticateAdmin, adminTrackShipmentHandler);
 router.get('/orders/:orderNumber', authenticateAdmin, admin.getOrderDetails);
 router.put('/orders/:orderNumber/status', authenticateAdmin, admin.updateOrderStatus);

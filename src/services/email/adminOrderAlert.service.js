@@ -9,6 +9,7 @@
  * block a payment that already succeeded.
  */
 
+import { getSupabaseAdmin } from '../../config/supabase.js';
 import { sendEmail } from './email.service.js';
 import { logError, logInfo } from '../../utils/logger.js';
 
@@ -84,6 +85,38 @@ async function dispatch({ subject, html, text }) {
   return { delivered, attempted: to.length };
 }
 
+/** Where to send the documents and who to call, for orders that asked for delivery. */
+function deliveryRows({ address, lga, state, contact } = {}) {
+  if (!address) return '';
+  return [
+    row('Delivery', 'Yes — contact customer'),
+    row('Delivery address', [address, lga, state].filter(Boolean).join(', ')),
+    contact ? row('Delivery phone', contact) : '',
+  ].join('');
+}
+
+/** Delivery details saved on a registered user's order. Never blocks the alert. */
+async function findOrderDelivery(orderNumber) {
+  if (!orderNumber) return {};
+  try {
+    const { data, error } = await getSupabaseAdmin()
+      .from('renewal_orders')
+      .select('delivery_address, delivery_lga, delivery_state, delivery_contact')
+      .eq('order_number', orderNumber)
+      .maybeSingle();
+    if (error) throw error;
+    return {
+      address: data?.delivery_address,
+      lga: data?.delivery_lga,
+      state: data?.delivery_state,
+      contact: data?.delivery_contact,
+    };
+  } catch (error) {
+    logError('[AdminOrderAlert] Delivery lookup failed (non-fatal)', { error: error.message, orderNumber });
+    return {};
+  }
+}
+
 /**
  * Paid order from a registered user.
  * Amounts arrive in naira on this path (payment_transactions.amount).
@@ -104,6 +137,8 @@ export async function sendAdminOrderAlert({
       ? `₦${Number(amountNaira).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`
       : '—';
 
+    const delivery = await findOrderDelivery(orderNumber);
+
     const rows = [
       row('Order', orderNumber || 'Not yet assigned'),
       row('Customer', customerName),
@@ -112,6 +147,7 @@ export async function sendAdminOrderAlert({
       row('Type', paymentType),
       plateNumber ? row('Plate', plateNumber) : '',
       documentNames?.length ? row('Documents', documentNames.join(', ')) : '',
+      deliveryRows(delivery),
       row('Reference', reference),
     ].join('');
 
@@ -127,7 +163,7 @@ export async function sendAdminOrderAlert({
         actionUrl: url,
         actionLabel: 'Open Orders',
       }),
-      text: `New paid order.\nOrder: ${orderNumber || 'n/a'}\nCustomer: ${customerName} (${customerEmail})\nAmount: ${amount}\nReference: ${reference}\n${url}`,
+      text: `New paid order.\nOrder: ${orderNumber || 'n/a'}\nCustomer: ${customerName} (${customerEmail})\nAmount: ${amount}\nReference: ${reference}${delivery.address ? `\nDeliver to: ${delivery.address}, ${delivery.lga}, ${delivery.state}\nDelivery phone: ${delivery.contact}` : ''}\n${url}`,
     });
   } catch (error) {
     logError('[AdminOrderAlert] User order alert failed (non-fatal)', { error: error.message, reference });
@@ -145,14 +181,14 @@ export async function sendAdminGuestOrderAlert({
   guestPhone,
   plateNumber,
   totalAmountKobo,
-  deliveryFeeKobo,
+  delivery,
   documentNames,
   reference,
 }) {
   try {
     const url = `${FRONTEND_ADMIN_BASE()}/admin/guest-orders/${orderId}`;
     const amount = naira(totalAmountKobo);
-    const wantsDelivery = Number(deliveryFeeKobo) > 0;
+    const wantsDelivery = Boolean(delivery?.address);
 
     const rows = [
       row('Guest', guestName),
@@ -161,7 +197,7 @@ export async function sendAdminGuestOrderAlert({
       row('Plate', plateNumber),
       row('Amount', amount),
       documentNames?.length ? row('Documents', documentNames.join(', ')) : '',
-      row('Delivery', wantsDelivery ? `Yes — ${naira(deliveryFeeKobo)} paid` : 'No — pickup'),
+      wantsDelivery ? deliveryRows(delivery) : row('Delivery', 'No — pickup'),
       row('Reference', reference),
     ].join('');
 

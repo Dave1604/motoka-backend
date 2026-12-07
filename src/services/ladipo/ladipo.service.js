@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { getSupabaseAdmin } from '../../config/supabase.js';
 import { GatewayFactory } from '../payment/gateway/gateway.factory.js';
-import { getAllStates, getDeliveryFee } from '../location.service.js';
+import { getAllStates } from '../location.service.js';
 import { logError, logInfo, logDebug } from '../../utils/logger.js';
 import {
   notifyLadipoOrderCreated,
@@ -803,7 +803,9 @@ export async function createOrder({ userId, items, delivery }) {
     });
   }
 
-  const delivery_fee_kobo = await computeDeliveryFeeKobo(delivery);
+  await assertValidDelivery(delivery);
+  // Delivery is not charged: we contact the customer to arrange it.
+  const delivery_fee_kobo = 0;
   const total_kobo = subtotal_kobo + delivery_fee_kobo;
   if (total_kobo < 0) {
     throw new Error('Invalid total amount');
@@ -1110,14 +1112,14 @@ function flattenPart(part) {
   };
 }
 
-async function computeDeliveryFeeKobo(delivery) {
+async function assertValidDelivery(delivery) {
   const method = String(delivery?.method || '').trim().toLowerCase();
   if (!method) {
     throw new Error('Invalid delivery method');
   }
 
   if (method === 'pickup') {
-    return 0;
+    return;
   }
 
   const stateInput = String(delivery?.state || '').trim();
@@ -1138,12 +1140,6 @@ async function computeDeliveryFeeKobo(delivery) {
   if (!stateCode) {
     throw new Error('Invalid delivery state');
   }
-
-  const fee = await getDeliveryFee(stateCode);
-  if (!Number.isFinite(fee) || fee < 0) {
-    throw new Error('Invalid delivery fee');
-  }
-  return Math.trunc(fee);
 }
 
 function normalizeStateInput(value) {

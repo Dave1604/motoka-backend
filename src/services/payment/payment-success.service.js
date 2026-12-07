@@ -133,7 +133,8 @@ export class PaymentSuccessService {
           carDetails: car,
           documentNames,
           paymentType,
-          scheduledFor: order?.status === 'scheduled' ? order?.scheduled_for : null
+          scheduledFor: order?.status === 'scheduled' ? order?.scheduled_for : null,
+          wantsDelivery: Boolean(order?.delivery_address || metadata.delivery_details?.address || metadata.delivery_address)
         }),
         this._sendInAppNotification({
           userId: transaction.user_id,
@@ -207,7 +208,7 @@ export class PaymentSuccessService {
     }
   }
 
-  static async _sendEmailNotification({ email, firstName, amount, reference, orderNumber, carDetails, documentNames, paymentType, scheduledFor = null }) {
+  static async _sendEmailNotification({ email, firstName, amount, reference, orderNumber, carDetails, documentNames, paymentType, scheduledFor = null, wantsDelivery = false }) {
     try {
       logInfo('[Payment Success] Attempting to send email', { email, reference, orderNumber });
       const result = await sendPaymentSuccessEmail({
@@ -219,7 +220,8 @@ export class PaymentSuccessService {
         carDetails,
         documentNames,
         paymentType,
-        scheduledFor
+        scheduledFor,
+        wantsDelivery
       });
       logInfo('[Payment Success] Email sent successfully', { email, reference, emailId: result?.id });
     } catch (emailError) {

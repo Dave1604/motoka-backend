@@ -82,4 +82,18 @@ describe('buildDeliveryProgress', () => {
     expect(progress.has_delivery).toBe(true);
     expect(progress.current_key).toBe('processing');
   });
+
+  it('has no courier steps when there is no waybill', () => {
+    const progress = buildDeliveryProgress({
+      order: { status: 'completed', delivery_address: '12 Broad St' },
+    });
+    expect(progress.current_key).toBe('ready');
+    expect(progress.steps.map((s) => s.key)).toEqual(['paid', 'processing', 'ready']);
+  });
+
+  it('shows a completed or cancelled guest order as such', () => {
+    const guest = { payment_status: 'payment_success', delivery_details: { address: '12 Broad St' } };
+    expect(buildDeliveryProgress({ guestOrder: { ...guest, fulfillment_status: 'completed' } }).current_key).toBe('ready');
+    expect(buildDeliveryProgress({ guestOrder: { ...guest, fulfillment_status: 'cancelled' } }).cancelled).toBe(true);
+  });
 });

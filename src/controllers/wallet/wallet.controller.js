@@ -4,8 +4,7 @@ import { PaystackError } from '../../services/payment/paystack.service.js';
 import { MonipayError } from '../../services/payment/monipay/monipay.service.js';
 import { GatewayFactory } from '../../services/payment/gateway/gateway.factory.js';
 import { validateRenewalItemsSelection } from '../../services/payment/renewalItems.service.js';
-import { quoteFromDeliveryFields, DeliveryQuoteError } from '../../services/courier/deliveryQuote.service.js';
-import { TerminalError } from '../../services/courier/terminal.service.js';
+import { resolveDeliveryDetails, DeliveryQuoteError } from '../../services/courier/deliveryQuote.service.js';
 import { getOrderById, findRecentActiveOrder } from '../../services/payment/order.service.js';
 import { PaymentSuccessService } from '../../services/payment/payment-success.service.js';
 import { buildPaymentMetadata, nairaToKobo } from '../../utils/paymentHelpers.js';
@@ -227,26 +226,25 @@ export const payWithWallet = async (req, res) => {
     }
 
     const deliveryData = delivery_details || meta_data || {};
-    let deliveryFee = 0;
+    const deliveryFee = 0; // not charged: only the address is collected
     let hasDeliveryDetails = !!(deliveryData && (deliveryData.address || deliveryData.delivery_address || deliveryData.state || deliveryData.state_id || deliveryData.lga || deliveryData.lga_id || deliveryData.contact || deliveryData.delivery_contact));
     if (hasDeliveryDetails) {
-      let quote;
+      let delivery;
       try {
-        quote = await quoteFromDeliveryFields(deliveryData, {
+        delivery = await resolveDeliveryDetails(deliveryData, {
           purpose: quotePurpose,
           selectedItems,
         });
-      } catch (quoteError) {
-        if (quoteError instanceof DeliveryQuoteError || quoteError instanceof TerminalError) {
-          return paymentResponse.error(res, quoteError.message, quoteError.statusCode || HTTP_STATUS.BAD_REQUEST);
+      } catch (deliveryError) {
+        if (deliveryError instanceof DeliveryQuoteError) {
+          return paymentResponse.error(res, deliveryError.message, deliveryError.statusCode);
         }
-        throw quoteError;
+        throw deliveryError;
       }
-      deliveryFee = quote.fee_kobo;
-      deliveryData.state = quote.stateCode;
-      deliveryData.lga = quote.lgaName;
-      deliveryData.address = quote.address;
-      deliveryData.contact = quote.contact;
+      deliveryData.state = delivery.stateCode;
+      deliveryData.lga = delivery.lgaName;
+      deliveryData.address = delivery.address;
+      deliveryData.contact = delivery.contact;
     }
 
     const amount = renewalAmount + deliveryFee;
@@ -348,7 +346,7 @@ export const payWithWallet = async (req, res) => {
     if (error instanceof WalletError) {
       return paymentResponse.error(res, error.message, error.statusCode || 500);
     }
-    if (error instanceof TerminalError || error instanceof DeliveryQuoteError) {
+    if (error instanceof DeliveryQuoteError) {
       return paymentResponse.error(res, error.message, error.statusCode || 400);
     }
     logError('[Wallet Pay] error', { error: error.message });

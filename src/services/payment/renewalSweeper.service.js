@@ -168,7 +168,7 @@ class RenewalSweeper {
     const supabaseAdmin = getSupabaseAdmin();
     const { data: due, error } = await supabaseAdmin
       .from('guest_renewal_orders')
-      .select('id, guest_email, guest_name, plate_number, total_amount, payment_reference, selected_items, linked_user_id, scheduled_for, metadata')
+      .select('id, guest_email, guest_name, plate_number, total_amount, payment_reference, selected_items, linked_user_id, scheduled_for, metadata, delivery_details')
       .eq('payment_status', 'payment_success')
       .not('scheduled_for', 'is', null)
       .lte('scheduled_for', todayIso())
@@ -247,7 +247,7 @@ class RenewalSweeper {
       guestPhone: null,
       plateNumber: order.plate_number,
       totalAmountKobo: order.total_amount,
-      deliveryFeeKobo: 0,
+      delivery: order.delivery_details,
       documentNames: (order.selected_items || []).map((id) => itemMap.get(id)?.name).filter(Boolean),
       reference: `scheduled-release:${order.id}`,
     }).catch((err) => logError('[Renewal Sweeper] Guest ops alert failed (non-fatal)', { orderId: order.id, error: err.message }));

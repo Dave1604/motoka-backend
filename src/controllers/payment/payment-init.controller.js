@@ -23,8 +23,7 @@ import {
   getAllStates,
   getLGAsByState
 } from '../../services/location.service.js';
-import { quoteFromDeliveryFields, DeliveryQuoteError } from '../../services/courier/deliveryQuote.service.js';
-import { TerminalError } from '../../services/courier/terminal.service.js';
+import { resolveDeliveryDetails, DeliveryQuoteError } from '../../services/courier/deliveryQuote.service.js';
 import {
   buildPaymentMetadata,
   sanitizeAttribution,
@@ -308,7 +307,6 @@ export const initializePayment = async (req, res) => {
     // ── Delivery (optional for renewal, plate, and driver license) ────────────
     let deliveryData = {};
     let hasDeliveryDetails = false;
-    let deliveryQuote = null;
 
     deliveryData = delivery_details || meta_data || {};
 
@@ -321,7 +319,9 @@ export const initializePayment = async (req, res) => {
     );
 
     // ── Amount calculation ──────────────────────────────────────────────────
-    let renewalAmount, deliveryFee, amount;
+    // Delivery is not charged: only the address is collected.
+    const deliveryFee = 0;
+    let renewalAmount, amount;
 
     if (isPlatePayment) {
       // Plate number: price comes from plate_number_prices table
@@ -353,7 +353,6 @@ export const initializePayment = async (req, res) => {
 
       // Prices stored in naira → convert to kobo
       renewalAmount = nairaToKobo(Number(priceData.price));
-      deliveryFee = 0;
       amount = renewalAmount;
 
       logDebug('[Payment Init] Plate payment amount', {
@@ -405,7 +404,6 @@ export const initializePayment = async (req, res) => {
         );
       }
       renewalAmount = nairaToKobo(Number(priceData.price));
-      deliveryFee = 0;
       amount = renewalAmount;
       logDebug('[Payment Init] Driver license payment amount', {
         licenseType: license_type,
@@ -420,35 +418,30 @@ export const initializePayment = async (req, res) => {
       }
 
       renewalAmount = validation.total;
-      deliveryFee = 0;
       amount = renewalAmount;
     }
 
     if (hasDeliveryDetails) {
       const purpose = isPlatePayment ? 'plate_number' : isDriverLicensePayment ? 'driver_license' : 'renewal';
+      let delivery;
       try {
-        deliveryQuote = await quoteFromDeliveryFields(deliveryData, {
+        delivery = await resolveDeliveryDetails(deliveryData, {
           purpose,
           selectedItems: isNonCarPayment ? [] : payment_schedule_id,
         });
-      } catch (quoteError) {
-        if (quoteError instanceof DeliveryQuoteError || quoteError instanceof TerminalError) {
-          return paymentResponse.error(res, quoteError.message, quoteError.statusCode || HTTP_STATUS.BAD_REQUEST);
+      } catch (deliveryError) {
+        if (deliveryError instanceof DeliveryQuoteError) {
+          return paymentResponse.error(res, deliveryError.message, deliveryError.statusCode);
         }
-        throw quoteError;
+        throw deliveryError;
       }
-      deliveryFee = deliveryQuote.fee_kobo;
-      amount = renewalAmount + deliveryFee;
-      deliveryData.state = deliveryQuote.stateCode;
-      deliveryData.lga = deliveryQuote.lgaName;
-      deliveryData.address = deliveryQuote.address;
-      deliveryData.contact = deliveryQuote.contact;
-      deliveryData.estimated_weight_kg = deliveryQuote.weight_kg;
-    } else {
-      deliveryFee = 0;
-      amount = renewalAmount;
+      deliveryData.state = delivery.stateCode;
+      deliveryData.lga = delivery.lgaName;
+      deliveryData.address = delivery.address;
+      deliveryData.contact = delivery.contact;
+      deliveryData.estimated_weight_kg = delivery.weight_kg;
     }
-    
+
     logDebug('[Payment Init] Amount breakdown', {
       renewalAmount_naira: renewalAmount / 100,
       deliveryFee_naira: deliveryFee / 100,
@@ -736,7 +729,7 @@ export const initializePayment = async (req, res) => {
     if (error instanceof GatewayError) {
       return paymentResponse.error(res, isProduction ? getUserFriendlyMessage(error) : error.message, error.statusCode || 500);
     }
-    if (error instanceof TerminalError || error instanceof DeliveryQuoteError) {
+    if (error instanceof DeliveryQuoteError) {
       return paymentResponse.error(res, error.message, error.statusCode || 400);
     }
     

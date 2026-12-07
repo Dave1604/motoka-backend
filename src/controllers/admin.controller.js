@@ -1508,6 +1508,7 @@ export const updateOrderStatus = async (req, res) => {
             orderNumber: updated.order_number,
             carDetails: updated.cars,
             newExpiryDate: updated.new_expiry_date || null,
+            wantsDelivery: Boolean(updated.delivery_address),
           }).catch(err => logError('Order completed email failed', err));
 
           createInAppNotification(
