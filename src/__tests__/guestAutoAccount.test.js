@@ -12,7 +12,7 @@ jest.unstable_mockModule('../services/payment/renewalItems.service.js', () => ({
   validateRenewalItemsSelection: jest.fn(),
 }));
 jest.unstable_mockModule('../services/courier/deliveryQuote.service.js', () => ({
-  quoteFromDeliveryFields: jest.fn(),
+  resolveDeliveryDetails: jest.fn(),
   DeliveryQuoteError: class DeliveryQuoteError extends Error {},
 }));
 jest.unstable_mockModule('../services/courier/terminal.service.js', () => ({

@@ -302,7 +302,11 @@ export async function quoteDelivery({
   return quote;
 }
 
-export async function quoteFromDeliveryFields(deliveryData, { purpose, selectedItems } = {}) {
+/**
+ * Validate and normalise the address a customer wants documents sent to.
+ * Delivery is not charged at checkout: we contact the customer to arrange it.
+ */
+export async function resolveDeliveryDetails(deliveryData, { purpose, selectedItems } = {}) {
   const address = deliveryData.address || deliveryData.delivery_address;
   const stateInput = deliveryData.state_id !== undefined && deliveryData.state_id !== null && deliveryData.state_id !== ''
     ? deliveryData.state_id
@@ -320,19 +324,15 @@ export async function quoteFromDeliveryFields(deliveryData, { purpose, selectedI
     );
   }
 
-  const quote = await quoteDelivery({
-    stateInput,
-    lgaInput,
-    purpose,
-    selectedItems,
-    street: String(address).trim(),
-    contact: String(contact).trim(),
-    name: deliveryData.name,
-    email: deliveryData.email,
-  });
+  const resolved = await resolveStateAndLGA(stateInput, lgaInput);
+  if (!resolved.valid) {
+    throw new DeliveryQuoteError(resolved.error || 'Invalid delivery location', 400, 'INVALID_LOCATION');
+  }
 
   return {
-    ...quote,
+    stateCode: resolved.stateCode,
+    lgaName: resolved.lgaName,
+    weight_kg: estimateWeightKg({ purpose, selectedItems }),
     address: String(address).trim(),
     contact: String(contact).trim(),
   };

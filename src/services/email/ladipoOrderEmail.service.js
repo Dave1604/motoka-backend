@@ -104,6 +104,10 @@ export async function sendLadipoOrderCreatedEmail({ to, firstName, order }) {
 }
 
 export async function sendLadipoPaymentSuccessEmail({ to, firstName, order }) {
+  const isPickup = String(order?.delivery?.method || '').toLowerCase() === 'pickup';
+  const nextStep = isPickup
+    ? "We'll keep you updated as your order moves along."
+    : "We'll contact you to arrange delivery.";
   const subject = `Payment received — Ladipo order ${order.order_number}`;
   const total = formatNairaFromKobo(order.total_kobo);
   const summary = itemsSummary(order.items);
@@ -122,7 +126,7 @@ export async function sendLadipoPaymentSuccessEmail({ to, firstName, order }) {
       We've received your payment for <strong>${order.order_number}</strong> (${total}). Your parts order is being processed.
     </p>
     <p style="color:#6b7280;font-size:14px;line-height:1.5;margin:0 0 20px;">${safeSummary}</p>
-    <p style="color:#374151;line-height:1.6;margin:0 0 20px;">We'll keep you updated as your order moves along. Order history: <a href="${settingsUrl}" style="color:#2389E3;">Settings → My Orders</a>.</p>
+    <p style="color:#374151;line-height:1.6;margin:0 0 20px;">${nextStep} Order history: <a href="${settingsUrl}" style="color:#2389E3;">Settings → My Orders</a>.</p>
   </div>
 </body></html>`;
 
@@ -132,7 +136,8 @@ export async function sendLadipoPaymentSuccessEmail({ to, firstName, order }) {
     `Payment confirmed for Ladipo order ${order.order_number}. Total: ${total}.`,
     summary,
     '',
-    `We're processing your order. View orders: ${settingsUrl}`,
+    `We're processing your order. ${nextStep}`,
+    `View orders: ${settingsUrl}`,
   ].join('\n');
 
   return sendEmail({ to, subject, html, text });
@@ -170,6 +175,9 @@ export async function sendLadipoPaymentFailedEmail({ to, firstName, order, reaso
 }
 
 export async function sendLadipoOrderProcessingEmail({ to, firstName, order }) {
+  const nextStep = String(order?.delivery?.method || '').toLowerCase() === 'pickup'
+    ? "We'll notify you once it is ready for pickup."
+    : "We'll contact you to arrange delivery.";
   const subject = `Your Ladipo order ${order.order_number} is being processed`;
   const settingsUrl = `${frontendBase()}/settings`;
   const safeName = escapeHtml(firstName || 'there');
@@ -184,7 +192,7 @@ export async function sendLadipoOrderProcessingEmail({ to, firstName, order }) {
     <p style="color:#374151;line-height:1.6;margin:0 0 16px;">
       Your Ladipo order <strong>${order.order_number}</strong> is now being processed by our team.
     </p>
-    <p style="color:#374151;line-height:1.6;margin:0 0 20px;">We'll notify you once it is out for delivery.</p>
+    <p style="color:#374151;line-height:1.6;margin:0 0 20px;">${nextStep}</p>
     <a href="${settingsUrl}" style="display:inline-block;background:#2389E3;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;font-size:14px;">Track order</a>
   </div>
 </body></html>`;
@@ -193,7 +201,7 @@ export async function sendLadipoOrderProcessingEmail({ to, firstName, order }) {
     `Hi ${firstName || 'there'},`,
     '',
     `Your Ladipo order ${order.order_number} is now being processed by our team.`,
-    `We'll notify you once it is out for delivery.`,
+    nextStep,
     '',
     `Track order: ${settingsUrl}`,
   ].join('\n');

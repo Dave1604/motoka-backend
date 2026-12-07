@@ -13,6 +13,8 @@ import { sendEmail } from './email.service.js';
 import { formatAmount } from '../../utils/paymentHelpers.js';
 import { buildWhatsAppUrl, SUPPORT_PHONE_DISPLAY } from '../../constants/support.constants.js';
 
+const DELIVERY_LINE = "We'll contact you to arrange delivery.";
+
 /**
  * Send payment success email
  * 
@@ -24,7 +26,7 @@ import { buildWhatsAppUrl, SUPPORT_PHONE_DISPLAY } from '../../constants/support
  * @param {string} options.orderNumber - Order number created
  * @param {Object} options.carDetails - Car information
  */
-export async function sendPaymentSuccessEmail({ to, firstName, amount, reference, orderNumber, carDetails, documentNames, paymentType, scheduledFor = null }) {
+export async function sendPaymentSuccessEmail({ to, firstName, amount, reference, orderNumber, carDetails, documentNames, paymentType, scheduledFor = null, wantsDelivery = false }) {
   const subject = 'Payment Successful - Motoka';
   const whatsappUrl = buildWhatsAppUrl([
     "Hello Motoka, I've just made a payment.",
@@ -123,6 +125,7 @@ export async function sendPaymentSuccessEmail({ to, firstName, amount, reference
           </div>
           
           <p>${bodyOutro}</p>
+          ${wantsDelivery ? `<p>${DELIVERY_LINE}</p>` : ''}
 
           <p>To follow progress, log in to your Motoka account with this email address. Your order and this receipt are under <strong>Settings &rarr; Payment &amp; Billing</strong> (My Orders and Transaction History) on your dashboard.</p>
           
@@ -154,7 +157,7 @@ Reference: ${reference}
 Order Number: ${orderNumber}
 Vehicle: ${carInfo}
 ${serviceValue ? `${serviceLabel}: ${serviceValue}\n` : ''}
-${bodyOutro}
+${bodyOutro}${wantsDelivery ? `\n${DELIVERY_LINE}` : ''}
 
 To follow progress, log in to your Motoka account with this email address and open Settings > Payment & Billing (My Orders / Transaction History).
 Track your order: ${process.env.FRONTEND_URL}/orders/${orderNumber}/track
@@ -377,7 +380,7 @@ Need help? Contact our support team.
  * @param {string} options.receiptUrl   - Direct link to the receipt page
  */
 export async function sendGuestPaymentConfirmationEmail({
-  to, guestName, reference, amount, plateNumber, documentNames = [], receiptUrl, accountCreated = false, scheduledFor = null
+  to, guestName, reference, amount, plateNumber, documentNames = [], receiptUrl, accountCreated = false, scheduledFor = null, wantsDelivery = false
 }) {
   const subject = 'Payment Confirmed – Your Motoka Renewal';
   const firstName = guestName?.split(' ')[0] || 'there';
@@ -427,6 +430,7 @@ export async function sendGuestPaymentConfirmationEmail({
         <div class="content">
           <p>Hello ${firstName},</p>
           <p>We've received your payment and your renewal request is now being processed. Here's a summary of your transaction:</p>
+          ${wantsDelivery ? `<p>${DELIVERY_LINE}</p>` : ''}
 
           <div class="amount-box">
             <div class="amount">${formatAmount(amount)}</div>
@@ -487,6 +491,7 @@ Reference   : ${reference}
 Plate Number: ${plateNumber}
 Documents   : ${documentNames.join(', ') || 'Vehicle Document Renewal'}
 Status      : ${scheduledFor ? `Scheduled - processing starts ${scheduledFor}` : 'Payment Received'}
+${wantsDelivery ? DELIVERY_LINE : ''}
 
 ${receiptUrl ? `View your receipt: ${receiptUrl}` : ''}
 Text us on WhatsApp (${SUPPORT_PHONE_DISPLAY}) to let us know your payment went through: ${whatsappUrl}
@@ -507,7 +512,7 @@ Thank you for using Motoka!
  * @param {Object} options.carDetails - Car information
  * @param {string} options.newExpiryDate - New document expiry date
  */
-export async function sendOrderCompletedEmail({ to, firstName, orderNumber, carDetails, newExpiryDate }) {
+export async function sendOrderCompletedEmail({ to, firstName, orderNumber, carDetails, newExpiryDate, wantsDelivery = false }) {
   const subject = 'Document Renewal Complete - Motoka';
   
   const carInfo = carDetails 
@@ -545,6 +550,7 @@ export async function sendOrderCompletedEmail({ to, firstName, orderNumber, carD
         <div class="content">
           <p>Hello ${firstName || 'there'},</p>
           <p>Great news! Your vehicle document renewal has been processed and completed successfully.</p>
+          ${wantsDelivery ? `<p>${DELIVERY_LINE}</p>` : ''}
           
           <div class="success-box">
             <div class="checkmark">✅</div>
@@ -589,7 +595,7 @@ Document Renewal Complete!
 
 Hello ${firstName || 'there'},
 
-Your vehicle document renewal has been processed and completed successfully.
+Your vehicle document renewal has been processed and completed successfully.${wantsDelivery ? `\n${DELIVERY_LINE}` : ''}
 
 Order Number: ${orderNumber}
 Vehicle: ${carInfo}

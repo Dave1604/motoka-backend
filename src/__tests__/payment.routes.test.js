@@ -10,7 +10,7 @@ const mockPaystackInitialize = jest.fn();
 const mockGetSupabaseAdmin = jest.fn();
 const mockValidateStateAndLGA = jest.fn();
 const mockResolveStateAndLGA = jest.fn();
-const mockQuoteFromDeliveryFields = jest.fn();
+const mockResolveDeliveryDetails = jest.fn();
 const mockGetTransactionByReference = jest.fn();
 const mockPaystackVerify = jest.fn();
 const mockUpdateTransactionStatus = jest.fn();
@@ -110,7 +110,7 @@ jest.unstable_mockModule('../services/location.service.js', () => ({
 // The courier quote hits Supabase + Terminal when unmocked.
 // Mocked ESM modules must cover EVERY export any importer touches.
 jest.unstable_mockModule('../services/courier/deliveryQuote.service.js', () => ({
-  quoteFromDeliveryFields: (...args) => mockQuoteFromDeliveryFields(...args),
+  resolveDeliveryDetails: (...args) => mockResolveDeliveryDetails(...args),
   quoteDelivery: jest.fn(),
   toE164Ng: jest.fn(),
   splitPersonName: jest.fn(),
@@ -212,7 +212,7 @@ describe('Payment routes', () => {
     expect(res.body.data[0].id).toBe('vehicle_licence');
   });
 
-  it('POST /api/payments/initialize calculates total from DB items and delivery fee', async () => {
+  it('POST /api/payments/initialize charges only DB items and saves the delivery address', async () => {
     const mockSupabaseClient = {
       from: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
@@ -238,17 +238,16 @@ describe('Payment routes', () => {
 
     mockGetSupabaseAdmin.mockReturnValue(mockSupabaseClient);
 
-    mockResolveStateAndLGA.mockResolvedValue({ valid: true, delivery_fee: 50000, stateCode: 'LA', lgaName: 'Ikeja' });
+    mockResolveStateAndLGA.mockResolvedValue({ valid: true, stateCode: 'LA', lgaName: 'Ikeja' });
     mockValidateRenewalItemsSelection.mockResolvedValue({ valid: true, total: 200000 });
 
     mockCreateTransaction.mockResolvedValue({
       id: 1,
       reference: 'ref-123',
-      amount: 250000
+      amount: 200000
     });
 
-    mockQuoteFromDeliveryFields.mockResolvedValue({
-      fee_kobo: 50000,
+    mockResolveDeliveryDetails.mockResolvedValue({
       stateCode: 'LA',
       lgaName: 'Ikeja',
       address: '1 Test St',
@@ -290,14 +289,14 @@ describe('Payment routes', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe(true);
     expect(res.body.data.reference).toBe('ref-123');
-    // 200000 (DB items) + 50000 (delivery quote) — the "calculates total" claim
+    // 200000 (DB items); delivery is not charged
     expect(mockCreateTransaction).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 250000 })
+      expect.objectContaining({ amount: 200000 })
     );
 
     expect(mockCreateTransaction).toHaveBeenCalledWith(
       expect.objectContaining({
-        amount: 250000
+        amount: 200000
       })
     );
   });

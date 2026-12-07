@@ -54,7 +54,7 @@ import {
   getPaymentMethods,
   getPendingTokenizationSubscriptions
 } from '../controllers/payment/paymentMethods.controller.js';
-import { quoteDeliveryHandler, userTrackOrderHandler } from '../controllers/delivery.controller.js';
+import { userTrackOrderHandler } from '../controllers/delivery.controller.js';
 
 const router = Router();
 
@@ -181,7 +181,6 @@ router.get('/payment/car-receipt/:identifier', authenticate, getCarPaymentReceip
 // the sweeper is idempotent and the header is the only credential.
 router.post('/internal/sweeper/release', releaseSweepHandler);
 
-router.post('/delivery/quote', authenticate, paymentLimiter, quoteDeliveryHandler);
 router.get('/orders', authenticate, getUserOrdersHandler);
 router.get('/orders/:orderNumber/tracking', authenticate, userTrackOrderHandler);
 router.get('/orders/:orderNumber', authenticate, getOrder);
