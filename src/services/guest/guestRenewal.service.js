@@ -86,7 +86,7 @@ export async function initiateGuestRenewal({
   const supabase = getSupabaseAdmin();
 
   // ── 1. Validate selected renewal items and compute renewal amount ──────────
-  const validation = await validateRenewalItemsSelection(selectedItems);
+  const validation = await validateRenewalItemsSelection(selectedItems, renewalState);
   if (!validation.valid) {
     throw Object.assign(new Error(validation.error), { statusCode: 400 });
   }
